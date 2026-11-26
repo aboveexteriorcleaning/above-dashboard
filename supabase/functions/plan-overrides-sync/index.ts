@@ -5,10 +5,10 @@
 //   POST ?mode=check -> what it would apply; saves nothing
 //   POST             -> apply
 // Needs PLAN_SHEET_ID and the read-only Google Sheets login. Requires header x-sync-key.
-import { db } from "../_shared/db.ts";
 import { readSheet, sheetsConnected } from "../_shared/sheets.ts";
 import { markSync } from "../_shared/store.ts";
 import { parseOverrides } from "./parse.ts";
+import { applyOverrides } from "./apply.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body, null, 2), { status, headers: { "Content-Type": "application/json" } });
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     if (mode === "check") {
       return json({ ok: true, tab: parsed.tab, plans_seen: parsed.rows.length, overrides: overrides.length, not_numbers: parsed.skipped });
     }
-    const [{ changed }] = await db()`select app.apply_plan_overrides(${JSON.stringify(parsed.rows)}::jsonb) as changed`;
+    const changed = await applyOverrides(parsed.rows);
     await markSync("plan_sheet", true);
     return json({ ok: true, done: true, tab: parsed.tab, overrides: overrides.length, changed, not_numbers: parsed.skipped });
   } catch (e) {

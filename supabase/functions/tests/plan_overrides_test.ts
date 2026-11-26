@@ -23,3 +23,21 @@ Deno.test("plan overrides: a broken import changes nothing", () => {
   const r3 = parseOverrides([{ tab: "Sheet1", rows: [H.slice(0, 5), ["x", "A", "On schedule", "Jobber", "1"]] }]);
   assert("error" in r3 && r3.error.includes("no override column"));
 });
+
+Deno.test({
+  name: "plan overrides: saved to the database end to end",
+  ignore: !Deno.env.get("SUPABASE_DB_URL"),
+  async fn() {
+    const { db } = await import("../_shared/db.ts");
+    const { applyOverrides } = await import("../plan-overrides-sync/apply.ts");
+    const sql = db();
+    await sql`insert into public.plan_sheet_rows (plan_key, row_no, customer) values ('1 test st|roof', 9001, 'Test') on conflict do nothing`;
+    assertEquals(await applyOverrides([]), 0);
+    assertEquals(await applyOverrides([{ plan_id: 9001, value: 300 }, { plan_id: 99999, value: 5 }]), 1);
+    assertEquals(Number((await sql`select visit_value from public.plan_value_overrides where plan_key = '1 test st|roof'`)[0].visit_value), 300);
+    assertEquals(await applyOverrides([{ plan_id: 9001, value: null }]), 1);
+    assertEquals((await sql`select count(*)::int n from public.plan_value_overrides where plan_key = '1 test st|roof'`)[0].n, 0);
+    await sql`delete from public.plan_sheet_rows where plan_key = '1 test st|roof'`;
+    await sql.end();
+  },
+});
