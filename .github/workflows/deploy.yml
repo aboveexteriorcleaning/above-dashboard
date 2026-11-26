@@ -186,11 +186,11 @@ jobs:
 
       - name: Apply database changes
         if: inputs.target == 'everything' || inputs.target == 'database-only'
-        run: supabase db push --linked
+        run: supabase db push --linked --yes   # CI has no one to answer the "apply?" prompt; the dry run above shows what will apply
 
       - name: Deploy sync functions
         if: inputs.target == 'everything' || inputs.target == 'functions-only'
         run: |
           for fn in $FUNCTIONS; do
-            supabase functions deploy "$fn" --project-ref "$PROJECT_ID"
+            supabase functions deploy "$fn" --project-ref "$PROJECT_ID" --yes
           done
