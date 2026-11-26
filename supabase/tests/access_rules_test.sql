@@ -579,8 +579,9 @@ do $$ declare c jsonb; begin
   raise notice 'ok  customers: by address; returning split into on their own vs plan visits';
   -- November new-customer bookings from Jobber: only 6 New St. 4 Return St is a returning home on a
   -- duplicate client record, and 7 Sold St had a job in August.
-  assert (public.owner_leads('2026-11-01','2026-11-30')->>'new_booked')::int = 1, 'new customers booked from Jobber';
-  assert (public.owner_leads('2026-11-01','2026-11-30')->>'new_quoted')::int = 0, 'no new quotes in November';
+  -- Nov 1-20 only: other fixtures create jobs "today", which would land in November when the tests run then.
+  assert (public.owner_leads('2026-11-01','2026-11-20')->>'new_booked')::int = 1, 'new customers booked from Jobber';
+  assert (public.owner_leads('2026-11-01','2026-11-20')->>'new_quoted')::int = 0, 'no new quotes in early November';
 end $$;
 reset role;
 
@@ -1099,5 +1100,18 @@ do $$ declare a jsonb; x jsonb; begin
   raise notice 'ok  ads by ad: spend, leads, quoted, booked, cost per quoted/booked job, ROAS; repeat leads counted once';
 end $$;
 reset role;
+
+-- ---------- plan sign-up log (Google Sheet) ----------
+do $$ declare n int; m int; begin
+  select count(*) into n from app.plan_log();
+  select count(*) into m from app.plan_homes;
+  assert n = m, format('plan log has every plan home (%s vs %s)', n, m);
+  assert not exists (select 1 from app.plan_log() where status not in ('on_schedule','booked_late','needs_date','not_booked','overdue','lapsed')), 'statuses match the dashboard';
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.expect_fail('select * from app.plan_log()', 'signed-in users -> plan log (sheet endpoint only)');
+reset role;
+do $$ begin raise notice 'ok  plan log: every plan home, dashboard statuses, not callable by signed-in users'; end $$;
 
 \echo ALL ACCESS TESTS PASSED

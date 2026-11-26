@@ -12,6 +12,7 @@ project_id = "fmpbjesfoeupybflfrbd"
 #   google-oauth-callback -> one-time state + PKCE
 #   google-sync           -> SYNC_KEY header
 #   leads-sheet-sync      -> SYNC_KEY header
+#   plan-sheet            -> PLAN_SHEET_KEY in the link (CSV for the plan Google Sheet)
 [functions.jobber-connect]
 verify_jwt = false
 
@@ -40,4 +41,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.leads-sheet-sync]
+verify_jwt = false
+
+[functions.plan-sheet]
 verify_jwt = false
