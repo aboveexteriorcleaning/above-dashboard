@@ -12,6 +12,10 @@ import { db } from "./db.ts";
 
 export class SheetsReadOnlyViolation extends Error {}
 
+/** The only two spreadsheets the dashboard may read: the Meta lead sheet and the plan sign-up sheet. */
+export const allowedSheetIds = () =>
+  [Deno.env.get("LEADS_SHEET_ID"), Deno.env.get("PLAN_SHEET_ID")].filter((v): v is string => !!v && v.length >= 20);
+
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const SHEETS_ORIGIN = "https://sheets.googleapis.com";
@@ -27,10 +31,11 @@ export function assertSheetsRequest(url: URL, init: RequestInit, sheetId: string
   if (["access_token", "$method", "key", "alt"].some((k) => url.searchParams.has(k))) {
     throw new SheetsReadOnlyViolation("Blocked: no tokens, keys or method overrides in the URL.");
   }
-  if (!/^[A-Za-z0-9_-]{20,}$/.test(sheetId)) throw new SheetsReadOnlyViolation("Blocked: LEADS_SHEET_ID doesn't look like a spreadsheet id.");
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(sheetId)) throw new SheetsReadOnlyViolation("Blocked: that doesn't look like a spreadsheet id.");
+  if (!allowedSheetIds().includes(sheetId)) throw new SheetsReadOnlyViolation("Blocked: only the lead sheet and the plan sheet may be read.");
   const base = `/v4/spreadsheets/${sheetId}`;
   const ok = url.origin === SHEETS_ORIGIN && (url.pathname === base || url.pathname === `${base}/values:batchGet`);
-  if (!ok) throw new SheetsReadOnlyViolation(`Blocked: ${url.origin}${url.pathname} is not a read of the lead sheet.`);
+  if (!ok) throw new SheetsReadOnlyViolation(`Blocked: ${url.origin}${url.pathname} is not a read of an allowed sheet.`);
 }
 
 // ---------- sign-in: an owner's read-only Google login, or a service account ----------

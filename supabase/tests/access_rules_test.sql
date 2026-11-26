@@ -1102,6 +1102,7 @@ end $$;
 reset role;
 
 -- ---------- plan sign-up log (Google Sheet) ----------
+select app.register_plan_sheet_rows();   -- the sheet endpoint does this on every refresh
 do $$ declare n int; m int; begin
   select count(*) into n from app.plan_log();
   select count(*) into m from app.plan_homes;
@@ -1113,5 +1114,39 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select pg_temp.expect_fail('select * from app.plan_log()', 'signed-in users -> plan log (sheet endpoint only)');
 reset role;
 do $$ begin raise notice 'ok  plan log: every plan home, dashboard statuses, not callable by signed-in users'; end $$;
+
+-- ---------- plan value overrides from the sheet ----------
+select app.refresh_rollups();
+select app.register_plan_sheet_rows();
+do $$ declare k text; id int; before_v numeric; before_sold numeric; n int; r record; begin
+  select plan_key, row_no into k, id from public.plan_sheet_rows order by row_no limit 1;
+  select visit_value into before_v from app.plan_homes where home_key || '|' || service_line = k;
+  select annual_value into before_sold from app.plan_sales where home_key || '|' || service_line = k;
+  n := app.apply_plan_overrides(jsonb_build_array(jsonb_build_object('plan_id', id, 'value', 123.45)));
+  assert n = 1, 'override saved';
+  select * into r from app.plan_homes where home_key || '|' || service_line = k;
+  assert r.visit_value = 123.45, format('plan visit value uses the override (%s)', r.visit_value);
+  assert (select annual_value from app.plan_sales where home_key || '|' || service_line = k) = round(123.45 * r.services_per_year, 2), 'plan value sold uses the override';
+  assert (select value_from from app.plan_log() where plan_id = id) = 'Sheet override', 'sheet shows the value came from the override';
+  assert app.apply_plan_overrides(jsonb_build_array(jsonb_build_object('plan_id', id, 'value', 123.45))) = 0, 'same value again changes nothing';
+  n := app.apply_plan_overrides(jsonb_build_array(jsonb_build_object('plan_id', id, 'value', null)));
+  assert n = 1 and (select visit_value from app.plan_homes where home_key || '|' || service_line = k) is not distinct from before_v, 'blank cell goes back to the Jobber value';
+  assert (select annual_value from app.plan_sales where home_key || '|' || service_line = k) is not distinct from before_sold, 'plan value sold back too';
+  assert app.apply_plan_overrides(jsonb_build_array(jsonb_build_object('plan_id', 99999, 'value', 5))) = 0, 'unknown Plan IDs are ignored';
+  -- rows never move: registering again keeps every row number, a new plan goes to the bottom
+  n := (select max(row_no) from public.plan_sheet_rows);
+  perform app.register_plan_sheet_rows();
+  assert (select max(row_no) from public.plan_sheet_rows) = n and (select row_no from public.plan_sheet_rows where plan_key = k) = id, 'rows stay put';
+  insert into public.plan_sheet_rows (plan_key, row_no, customer) values ('gone st|roof', n + 1, 'Removed customer');
+  assert (select status from app.plan_log() where plan_id = n + 1) = 'removed', 'a plan gone from Jobber keeps its row, marked removed';
+  assert (select array_agg(plan_id order by plan_id) = array_agg(plan_id) from app.plan_log()), 'sheet rows in Plan ID order';
+  raise notice 'ok  plan overrides: sheet value replaces plan value + value sold, blank reverts; sheet rows never move';
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.expect_fail('select app.apply_plan_overrides(''[]''::jsonb)', 'signed-in users -> apply overrides');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$ declare n int; begin select count(*) into n from public.plan_value_overrides; assert n = 0; select count(*) into n from public.plan_sheet_rows; assert n = 0, 'crew cannot read plan sheet rows'; end $$;
+reset role;
 
 \echo ALL ACCESS TESTS PASSED

@@ -2,6 +2,8 @@ import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { assertSheetsRequest, isLeadTab, mapLeadRows, normalizePhone, SheetsReadOnlyViolation, tabsUrl, valuesUrl } from "../_shared/sheets.ts";
 
 const ID = "1D4GG_0mQwMgDi5tZEgZwQi7-Eq9JxULiuARlCedsH7c";
+Deno.env.set("LEADS_SHEET_ID", ID);
+Deno.env.set("PLAN_SHEET_ID", "1PlanSheetIdForTests_abcdefghijk");
 const GET: RequestInit = { method: "GET", redirect: "error" };
 
 Deno.test("sheets guard: GET only, the one lead sheet only", () => {
@@ -23,6 +25,9 @@ Deno.test("sheets guard: GET only, the one lead sheet only", () => {
   ];
   for (const [u, init] of bad) assertThrows(() => assertSheetsRequest(new URL(u), init, ID), SheetsReadOnlyViolation, undefined, u);
   assertThrows(() => assertSheetsRequest(tabsUrl("x"), GET, "x"), SheetsReadOnlyViolation);
+  assertSheetsRequest(tabsUrl("1PlanSheetIdForTests_abcdefghijk"), GET, "1PlanSheetIdForTests_abcdefghijk");          // the plan sheet
+  const other = "1SomeoneElsesSheet_abcdefghijklmn";                                                              // any other sheet
+  assertThrows(() => assertSheetsRequest(tabsUrl(other), GET, other), SheetsReadOnlyViolation);
 });
 
 Deno.test("sheets: Meta's lead columns map to ad + phone, no names or emails", () => {
@@ -55,7 +60,8 @@ Deno.test("sheets tripwire: no other code touches Google Sheets", async () => {
   const allowed = new Set(["supabase/functions/_shared/sheets.ts", "supabase/functions/tests/sheets_test.ts", "supabase/functions/leads-sheet-sync/index.ts",
     "supabase/functions/tests/google_test.ts",
     // the shared Google sign-in pages hand out / save the read-only Sheets login
-    "supabase/functions/google-connect/index.ts", "supabase/functions/google-oauth-callback/index.ts"]);   // only names the sheets client in its allow-list
+    "supabase/functions/google-connect/index.ts", "supabase/functions/google-oauth-callback/index.ts",
+    "supabase/functions/plan-overrides-sync/index.ts"]);   // only names the sheets client in its allow-list
   const hits: string[] = [];
   async function walk(dir: string) {
     for await (const e of Deno.readDir(root + dir)) {

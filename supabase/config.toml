@@ -13,6 +13,7 @@ project_id = "fmpbjesfoeupybflfrbd"
 #   google-sync           -> SYNC_KEY header
 #   leads-sheet-sync      -> SYNC_KEY header
 #   plan-sheet            -> PLAN_SHEET_KEY in the link (CSV for the plan Google Sheet)
+#   plan-overrides-sync   -> SYNC_KEY header (reads the plan sheet's override column)
 [functions.jobber-connect]
 verify_jwt = false
 
@@ -44,4 +45,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.plan-sheet]
+verify_jwt = false
+
+[functions.plan-overrides-sync]
 verify_jwt = false
